@@ -8,6 +8,7 @@ Very basic IoT thermometer with REST API and Web-UI. Implemented according to th
 * Shows the measured values on integrated web UI
 * REST API for integration with master systems (e.g. ioBroker)
 * Configuration also via a web UI
+* Recovers automatically from lost WiFi connections (since v2.3.07-b)
 
 
 ## Hardware
@@ -48,19 +49,84 @@ Minimal build up with SMD resistor on the back and only one connected DS18B20.
 
 ## Setup
 
-You have two options to upload the software to the WeMos D1 mini.
+You can flash one of the pre-compiled binaries or compile [Temp2IoT.ino](src/Temp2IoT/Temp2IoT.ino) yourself with the Arduino IDE.
+
+### Pre-compiled binaries
+
+| Board                                | Binary                                                                                                                     | Sensor pin (D3) |
+|:-------------------------------------|:---------------------------------------------------------------------------------------------------------------------------|:----------------|
+| WeMos D1 mini and compatible boards  | [Temp2IoT.ino.d1_mini.bin](https://github.com/ChrisF1976/Temp2IoT/raw/master/src/Temp2IoT/Temp2IoT.ino.d1_mini.bin)        | GPIO0           |
+| WeMos D1 R1 (Arduino Uno form factor)| [Temp2IoT.ino.d1.bin](https://github.com/ChrisF1976/Temp2IoT/raw/master/src/Temp2IoT/Temp2IoT.ino.d1.bin)                  | GPIO5           |
+
+Both binaries are version 2.3.07-b and require 4 MB flash. The D1 mini binary was tested on an AZDelivery D1 mini (ESP8266-12F), the D1 R1 binary has not been tested on hardware yet.
+
+### NodeMCU PyFlasher (macOS, Windows)
+
+* [marcelstoer/nodemcu-pyflasher](https://github.com/marcelstoer/nodemcu-pyflasher)
+
+1. Select the serial port, on macOS an entry with `usbserial` or `wchusbserial`
+2. Select the binary for your board
+3. Baud rate `115200`, flash mode `DIO`
+4. Erase flash: `yes` for a new installation. This deletes the WiFi credentials and all settings. Select `no` to keep them.
+5. Press *Flash NodeMCU*
+6. **Unplug the board and plug it in again.** It stays in the bootloader after flashing.
+
+### esptool (macOS, Linux, Windows)
+
+```bash
+python -m esptool --chip esp8266 --port <PORT> --baud 115200 write_flash --flash_mode dio 0x0 Temp2IoT.ino.d1_mini.bin
+```
+
+Unplug the board and plug it in again afterwards.
 
 ### ESP8266 Flasher (Windows)
 
-You can download the compiled Flasher Tool from the GitHub Repository
 * [nodemcu/nodemcu-flasher](https://github.com/nodemcu/nodemcu-flasher)
 
 1. Clone or download the repository
 2. Start the ESP8266Flasher.exe
-3. Select the pre-compiled Temp2IoT binary on the config-tab, find at: `src\Temp2IoT\Temp2IoT.ino.d1_mini.bin` (https://github.com/100prznt/Temp2IoT/blob/master/src/Temp2IoT/Temp2IoT.ino.d1_mini.bin)
+3. Select the binary for your board on the config-tab
 4. Switch back to the operation-tab and select the right COM-port
 5. Press the Flash-Button
+6. Unplug the board and plug it in again
 
+### Firmware update via web UI
+
+:warning: The *Update* button on the setup page downloads the firmware of the [original project](https://github.com/100prznt/Temp2IoT). This replaces the version of this repository, including the WiFi recovery.
+
+## WiFi
+
+### First setup
+
+1. Wait up to 3 minutes after the first start and connect to the open WiFi `Temp2IoT`
+2. If the setup page does not open automatically, go to `http://192.168.4.1`
+3. Select your WiFi and enter the password. Only 2.4 GHz networks are supported.
+
+It is recommended to assign a fixed IP address to the device in your router.
+
+### Behavior on connection problems
+
+* **No WiFi at startup:** The `Temp2IoT` setup WiFi is opened. After 3 minutes without access the device restarts and tries to connect again.
+* **WiFi lost during operation:** The device tries to reconnect every minute and restarts after 10 minutes without success.
+* **Scheduled restart:** The device restarts every 7 days.
+
+Every restart clears the stored values, so `mean-1` and `mean-24` are `NaN` until 1 or 24 hours of measured values are available again.
+
+The times are defined at the top of [Temp2IoT.ino](src/Temp2IoT/Temp2IoT.ino):
+
+| Define                       | Default    | Description                                             |
+|:-----------------------------|:-----------|:--------------------------------------------------------|
+| `PORTAL_TIMEOUT_S`           | 180 s      | Close the setup WiFi after this time without access     |
+| `WIFI_RECONNECT_INTERVAL_MS` | 60 s       | Interval between two reconnection attempts              |
+| `WIFI_RESTART_TIMEOUT_MS`    | 10 minutes | Restart after this time without WiFi                    |
+| `SCHEDULED_RESTART_DAYS`     | 7 days     | Regular restart (max. 49), `0` disables it              |
+
+### Status LED
+
+| LED                                | Meaning                                            |
+|:-----------------------------------|:---------------------------------------------------|
+| On permanently                     | Starting, connecting or setup WiFi is open         |
+| Lights up briefly every 5 seconds  | Normal operation, temperature is being measured    |
 
 ## REST API
 * URL: `http://<Temp2IoT IP>/api`
@@ -70,7 +136,7 @@ You can download the compiled Flasher Tool from the GitHub Repository
 {
   "systemname": "My Temp2IoT instance",
   "secure_counter": 50,
-  "firmware": "2.2.04-b",
+  "firmware": "2.3.07-b",
   "sensors": [
     {
       "name": "water",
@@ -137,7 +203,7 @@ Setup page on a smartphone browser
 
 ## Debug Output
 
-Feel free to take a look at the serial monitor (115200 baud).
+Feel free to take a look at the serial monitor (115200 baud). A few unreadable characters directly after a reset are normal, because the ESP8266 boot loader uses 74880 baud.
 
 ```
 21:54:57.656 ->
@@ -149,7 +215,7 @@ Feel free to take a look at the serial monitor (115200 baud).
 21:54:57.702 -> 
 21:54:57.702 -> **************************************************
 21:54:57.702 ->        a 100prznt.de project by E. Ruemmler       
-21:54:57.702 ->                       v2.2.04-b
+21:54:57.702 ->                       v2.3.07-b
 21:54:57.702 -> 
 ```
 
