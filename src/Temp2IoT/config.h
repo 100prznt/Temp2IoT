@@ -105,6 +105,7 @@ const char _PAGE_ACTIONS[] PROGMEM = R"=====(
 const char _PAGE_CONFIG_SYSNAME[] PROGMEM  = R"=====(<label>Gerätename (Überschrift)</label> <input type="text" name="systemName" value="%SYSNAME%" >)=====";
 const char _PAGE_CONFIG_SENSOR1NAME[] PROGMEM  = R"=====(<label>Bezeichnung Sensor 1</label> <input type="text" name="temp1Name" value="%SENSOR1NAME%" >)=====";
 const char _PAGE_CONFIG_SENSOR2NAME[] PROGMEM  = R"=====(<label>Bezeichnung Sensor 2</label> <input type="text" name="temp2Name" value="%SENSOR2NAME%" >)=====";
+const char _PAGE_CONFIG_OFFSETS[] PROGMEM  = R"=====(<label>Korrektur Sensor 1 (°C)</label> <input type="number" step="0.01" min="-10" max="10" name="offsetValue1" value="%OFFSET1%" > <label>Korrektur Sensor 2 (°C)</label> <input type="number" step="0.01" min="-10" max="10" name="offsetValue2" value="%OFFSET2%" >)=====";
 
 const char _PAGE_CONFIG_SENSORTOOGLETRUE[] PROGMEM   = R"=====(<label>Sensoren tauschen</label> <input type="checkbox" name="toggleSensors" checked >)=====";
 const char _PAGE_CONFIG_SENSORTOOGLEFALSE[] PROGMEM  = R"=====(<label>Sensoren tauschen</label> <input type="checkbox" name="toggleSensors" >)=====";
