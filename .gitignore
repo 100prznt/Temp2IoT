@@ -29,3 +29,6 @@ Package Control.merged-ca-bundle
 Package Control.user-ca-bundle
 oscrypto-ca-bundle.crt
 bh_unicode_properties.cache
+
+# Output of src/ci/build.sh
+/build/

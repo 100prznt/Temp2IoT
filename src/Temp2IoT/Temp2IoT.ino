@@ -74,9 +74,17 @@
 #include "favicon.h"
 
 
-#define VERSION "2.3.06-b"
+#define VERSION "2.3.09-b"
 #define USE_SERIAL Serial
 #define ONE_WIRE_BUS D3
+
+#define INVALID_TEMPERATURE 999.9f                  //indicator for NaN, must be a float for the comparisons
+#define MEASURE_INTERVAL_MS 5000UL                  //time between two sensor readings
+#define PORTAL_TIMEOUT_S 180                        //config portal is closed after this time without any access
+#define WIFI_RECONNECT_INTERVAL_MS (60UL * 1000)    //WiFi lost: force a new connection attempt in this interval
+#define WIFI_RESTART_TIMEOUT_MS (10UL * 60 * 1000)  //WiFi lost: restart the ESP after this time
+#define SCHEDULED_RESTART_DAYS 0                    //regular restart (max. 49 days), 0 = disabled
+                                                    //NOTE: every restart clears the ring buffer (mean-1, mean-24)
 
 
 WiFiClientSecure client;
@@ -85,8 +93,8 @@ ESP8266WebServer server(80);
 
 OneWire oneWire(ONE_WIRE_BUS);
 DallasTemperature DS18B20(&oneWire);
-char Temperature1Str[6] = "NaN";
-char Temperature2Str[6] = "NaN";
+char Temperature1Str[10] = "NaN";
+char Temperature2Str[10] = "NaN";
 float MeasValue1;
 float MeasValue2;
 
@@ -229,7 +237,7 @@ DynamicJsonDocument getData(int idx)
 		case 1:
 		{
 			doc["name"] = temp1Name;
-			if (MeasValue1 == 999.9)
+			if (MeasValue1 == INVALID_TEMPERATURE)
 				doc["value"] = "NaN";
 			else
 				doc["value"] = MeasValue1;
@@ -243,7 +251,7 @@ DynamicJsonDocument getData(int idx)
 		case 2:
 		{
 			doc["name"] = temp2Name;
-			if (MeasValue2 == 999.9)
+			if (MeasValue2 == INVALID_TEMPERATURE)
 				doc["value"] = "NaN";
 			else
 				doc["value"] = MeasValue2;
@@ -334,7 +342,7 @@ void handleConfig()
 	pair[4].setPair("%NTPSERVER%", ntpServer);
 
 	webpage.add_P(_PAGE_HEAD, pair_Style, 1);
-	webpage.add_P(_PAGE_START), pair, 2;
+	webpage.add_P(_PAGE_START, pair, 2);
 
 	webpage.add_P(_PAGE_ACTIONS);
 
@@ -475,20 +483,11 @@ void getFormat()
 
 float checkTemperature(float value)
 {
-	//HACK: use 999.9 as indicator for NaN
+	//85 is the power-on value of the sensor, error codes of the library are below -55
+	if (value < -55.0f || value > 125.0f || value == 85.0f)
+		return INVALID_TEMPERATURE;
 
-	if (value == -127.0)
-		return 999.9;
-	else if (value == 0.0)
-		return 999.9;
-	else if (value == 85.0)
-		return 999.9;
-	else if (value == 127.0)
-		return 999.9;
-	else if (value == 127.94)
-		return 999.9;
-	else
-		return value;
+	return value;
 }
 
 void readTemperature() {
@@ -503,16 +502,21 @@ void readTemperature() {
 
 
 	String nanStr = "NaN";
-	bool readingError = false;
+	bool readingError;
 	int cnt = 3; //retry counter
+
+	//search again for sensors which were not found
+	if (DS18B20.getDeviceCount() < sensorCnt)
+		DS18B20.begin();
 
 	do
 	{
+		readingError = false;
 		DS18B20.requestTemperatures(); 
 		MeasValue1 = checkTemperature(DS18B20.getTempCByIndex(0));
-		if (MeasValue1 == 999.9)
+		if (MeasValue1 == INVALID_TEMPERATURE)
 		{
-			readingError = true;
+			readingError = DS18B20.getDeviceCount() > 0; //no retry if there is no sensor
 			nanStr.toCharArray(Temperature1Str, 6);
 		}
 		else
@@ -524,9 +528,10 @@ void readTemperature() {
 		if (sensorCnt > 1)
 		{
 			MeasValue2 = checkTemperature(DS18B20.getTempCByIndex(1));
-			if (MeasValue2 == 999.9)
+			if (MeasValue2 == INVALID_TEMPERATURE)
 			{
-				readingError = true;
+				if (DS18B20.getDeviceCount() > 1)
+					readingError = true;
 				nanStr.toCharArray(Temperature2Str, 6);
 			}
 			else
@@ -543,6 +548,8 @@ void readTemperature() {
 		delay(100);
 	} while (cnt > 0);
 
+	if (readingError)
+		DS18B20.begin(); //all attempts failed, update the list of connected sensors
 
 	//fill measvalue buffer
 	cnt_Readings++;
@@ -558,7 +565,7 @@ void readTemperature() {
 
 		if (!toggleSensors)
 		{
-			if (MeasValue1 == 999.9)
+			if (MeasValue1 == INVALID_TEMPERATURE)
 			{
 				USE_SERIAL.println("# Invalid temperature reading, ring buffer has been reset!");
 				MeasValues_IsFull = false;
@@ -569,7 +576,7 @@ void readTemperature() {
 		}
 		else
 		{
-			if (MeasValue2 == 999.9)
+			if (MeasValue2 == INVALID_TEMPERATURE)
 			{
 				USE_SERIAL.println("# Invalid temperature reading, ring buffer has been reset!");
 				MeasValues_IsFull = false;
@@ -740,8 +747,21 @@ void setup()
 	//set config save notify callback
 	wifiManager.setSaveConfigCallback(saveConfigCallback);
 
-	wifiManager.autoConnect("Temp2IoT");
+	//Without a timeout the ESP stays in the config portal forever if the router is not
+	//reachable during startup (e.g. both are booting after a power failure).
+	wifiManager.setConfigPortalTimeout(PORTAL_TIMEOUT_S);
 
+	if (!wifiManager.autoConnect("Temp2IoT"))
+	{
+		USE_SERIAL.println("WiFi: no connection, restart and try again...");
+		delay(1000);
+		ESP.restart();
+		delay(5000); //restart is asynchronous, do not continue with the setup
+	}
+
+	WiFi.mode(WIFI_STA);
+	WiFi.setAutoReconnect(true);
+	WiFi.setSleepMode(WIFI_NONE_SLEEP); //modem sleep makes the ESP unreachable on some routers
 
 	server.on("/", handleRoot);
 	server.on("/favicon.svg", handleFaviconSvg);
@@ -892,14 +912,64 @@ void updateFirmware()
 	}
 }
  
+//Reconnects a lost WiFi connection, restarts the ESP if this is not successful
+void checkWifi()
+{
+	static bool isLost = false;
+	static unsigned long lostSince = 0;
+	static unsigned long lastReconnect = 0;
+
+	if (WiFi.status() == WL_CONNECTED)
+	{
+		if (isLost)
+		{
+			isLost = false;
+			USE_SERIAL.print("WiFi: reconnected, IP address: ");
+			USE_SERIAL.println(WiFi.localIP());
+		}
+		return;
+	}
+
+	unsigned long now = millis();
+
+	if (!isLost)
+	{
+		USE_SERIAL.println("WiFi: connection lost");
+		isLost = true;
+		lostSince = now;
+		lastReconnect = now; //give the auto reconnect of the SDK a chance first
+	}
+	else if (now - lostSince >= WIFI_RESTART_TIMEOUT_MS)
+	{
+		USE_SERIAL.println("WiFi: reconnect not successful, restart...");
+		ESP.restart();
+	}
+	else if (now - lastReconnect >= WIFI_RECONNECT_INTERVAL_MS)
+	{
+		USE_SERIAL.println("WiFi: try to reconnect...");
+		lastReconnect = now;
+		WiFi.reconnect();
+	}
+}
+
 void loop()
 {
+	static unsigned long lastMeasurement = 0;
+
 	server.handleClient();
+	checkWifi();
 
-	unsigned long currentMillis = millis();
-
-	if (currentMillis % 5000 == 0) //each 5 seconds
-	{ 
+	if (millis() - lastMeasurement >= MEASURE_INTERVAL_MS)
+	{
+		lastMeasurement = millis();
 		readTemperature();
 	}
+
+#if SCHEDULED_RESTART_DAYS > 0
+	if (millis() >= SCHEDULED_RESTART_DAYS * 24UL * 60 * 60 * 1000)
+	{
+		USE_SERIAL.println("Scheduled restart...");
+		ESP.restart();
+	}
+#endif
 }
