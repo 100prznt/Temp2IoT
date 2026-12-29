@@ -74,10 +74,11 @@
 #include "favicon.h"
 
 
-#define VERSION "2.3.07-b"
+#define VERSION "2.3.08-b"
 #define USE_SERIAL Serial
 #define ONE_WIRE_BUS D3
 
+#define INVALID_TEMPERATURE 999.9f                  //indicator for NaN, must be a float for the comparisons
 #define MEASURE_INTERVAL_MS 5000UL                  //time between two sensor readings
 #define PORTAL_TIMEOUT_S 180                        //config portal is closed after this time without any access
 #define WIFI_RECONNECT_INTERVAL_MS (60UL * 1000)    //WiFi lost: force a new connection attempt in this interval
@@ -236,7 +237,7 @@ DynamicJsonDocument getData(int idx)
 		case 1:
 		{
 			doc["name"] = temp1Name;
-			if (MeasValue1 == 999.9)
+			if (MeasValue1 == INVALID_TEMPERATURE)
 				doc["value"] = "NaN";
 			else
 				doc["value"] = MeasValue1;
@@ -250,7 +251,7 @@ DynamicJsonDocument getData(int idx)
 		case 2:
 		{
 			doc["name"] = temp2Name;
-			if (MeasValue2 == 999.9)
+			if (MeasValue2 == INVALID_TEMPERATURE)
 				doc["value"] = "NaN";
 			else
 				doc["value"] = MeasValue2;
@@ -482,20 +483,11 @@ void getFormat()
 
 float checkTemperature(float value)
 {
-	//HACK: use 999.9 as indicator for NaN
+	//85 is the power-on value of the sensor, error codes of the library are below -55
+	if (value < -55.0f || value > 125.0f || value == 85.0f)
+		return INVALID_TEMPERATURE;
 
-	if (value == -127.0)
-		return 999.9;
-	else if (value == 0.0)
-		return 999.9;
-	else if (value == 85.0)
-		return 999.9;
-	else if (value == 127.0)
-		return 999.9;
-	else if (value == 127.94)
-		return 999.9;
-	else
-		return value;
+	return value;
 }
 
 void readTemperature() {
@@ -513,14 +505,18 @@ void readTemperature() {
 	bool readingError;
 	int cnt = 3; //retry counter
 
+	//search again for sensors which were not found
+	if (DS18B20.getDeviceCount() < sensorCnt)
+		DS18B20.begin();
+
 	do
 	{
 		readingError = false;
 		DS18B20.requestTemperatures(); 
 		MeasValue1 = checkTemperature(DS18B20.getTempCByIndex(0));
-		if (MeasValue1 == 999.9)
+		if (MeasValue1 == INVALID_TEMPERATURE)
 		{
-			readingError = true;
+			readingError = DS18B20.getDeviceCount() > 0; //no retry if there is no sensor
 			nanStr.toCharArray(Temperature1Str, 6);
 		}
 		else
@@ -532,9 +528,10 @@ void readTemperature() {
 		if (sensorCnt > 1)
 		{
 			MeasValue2 = checkTemperature(DS18B20.getTempCByIndex(1));
-			if (MeasValue2 == 999.9)
+			if (MeasValue2 == INVALID_TEMPERATURE)
 			{
-				readingError = true;
+				if (DS18B20.getDeviceCount() > 1)
+					readingError = true;
 				nanStr.toCharArray(Temperature2Str, 6);
 			}
 			else
@@ -551,6 +548,8 @@ void readTemperature() {
 		delay(100);
 	} while (cnt > 0);
 
+	if (readingError)
+		DS18B20.begin(); //all attempts failed, update the list of connected sensors
 
 	//fill measvalue buffer
 	cnt_Readings++;
@@ -566,7 +565,7 @@ void readTemperature() {
 
 		if (!toggleSensors)
 		{
-			if (MeasValue1 == 999.9)
+			if (MeasValue1 == INVALID_TEMPERATURE)
 			{
 				USE_SERIAL.println("# Invalid temperature reading, ring buffer has been reset!");
 				MeasValues_IsFull = false;
@@ -577,7 +576,7 @@ void readTemperature() {
 		}
 		else
 		{
-			if (MeasValue2 == 999.9)
+			if (MeasValue2 == INVALID_TEMPERATURE)
 			{
 				USE_SERIAL.println("# Invalid temperature reading, ring buffer has been reset!");
 				MeasValues_IsFull = false;
