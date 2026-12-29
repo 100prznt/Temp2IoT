@@ -16,11 +16,11 @@ Very basic IoT thermometer with REST API and Web-UI. Implemented according to th
 
 | Description          | Qty.   | Price     | ASIN (partner-link from amazon.de)    |
 |----------------------|--------|----------:|---------------------------------------|
-| WeMos D1 mini        | 1      | EUR 6,49  | [B01N9RXGHY](https://amzn.to/3clRAiP) |
-| DS18B20 waterproof   | 1 or 2 | EUR 3,50  | [B01MZG48OE](https://amzn.to/2NQUkvc) |
-| Resistor 2K2 (0,6 W) | 1      | EUR 0,99  | [B007R3QXUE](https://amzn.to/3ja1jww) |
+| WeMos D1 mini        | 1      | EUR 5,00  | [B01N9RXGHY](https://amzn.to/3clRAiP) |
+| DS18B20 waterproof   | 1 or 2 | EUR 3,35  | [B0HQGTFBZB](https://link.amazon/B0gLB6dzs) |
+| Resistor 2K2 (0,6 W) | 1      | EUR 1,99  | [B007R3QXUE](https://amzn.to/3ja1jww) |
 |----------------------|--------|-----------|---------------------------------------|
-| Total                |        | EUR 10,98 |                                       |
+| Total                |        | EUR 10,34 |                                       |
 
 *quoted prices from 2022/09/08*
 
