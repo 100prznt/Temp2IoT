@@ -9,6 +9,9 @@ Very basic IoT thermometer with REST API and Web-UI. Implemented according to th
 * REST API for integration with master systems (e.g. ioBroker)
 * Configuration also via a web UI
 
+### New in v2.3.10-b
+* Offset correction for each sensor on the setup page (-10 to +10 °C), e.g. to compensate the tolerance of the DS18B20
+
 ### New in v2.3.09-b
 * Fixed: with swapped sensors, the web UI showed the values under the wrong names after the first refresh
 * Fixed: the setup page shows the firmware version again

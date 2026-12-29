@@ -74,11 +74,12 @@
 #include "favicon.h"
 
 
-#define VERSION "2.3.09-b"
+#define VERSION "2.3.10-b"
 #define USE_SERIAL Serial
 #define ONE_WIRE_BUS D3
 
 #define INVALID_TEMPERATURE 999.9f                  //indicator for NaN, must be a float for the comparisons
+#define MAX_OFFSET 10.0f                            //limit for the offset correction on the setup page
 #define MEASURE_INTERVAL_MS 5000UL                  //time between two sensor readings
 #define PORTAL_TIMEOUT_S 180                        //config portal is closed after this time without any access
 #define WIFI_RECONNECT_INTERVAL_MS (60UL * 1000)    //WiFi lost: force a new connection attempt in this interval
@@ -334,6 +335,15 @@ void handleConfig()
 	TokenStringPair pair_Style[1];
 	pair_Style[0].setPair("%COLORPRIM%", primaryColor);
 
+	char offset1Str[10];
+	char offset2Str[10];
+	dtostrf(offsetValue1, 1, 2, offset1Str);
+	dtostrf(offsetValue2, 1, 2, offset2Str);
+
+	TokenStringPair pair_Offset[2];
+	pair_Offset[0].setPair("%OFFSET1%", offset1Str);
+	pair_Offset[1].setPair("%OFFSET2%", offset2Str);
+
 	TokenStringPair pair[5];
 	pair[0].setPair("%SYSNAME%", systemName);
 	pair[1].setPair("%VERSION%", VERSION);
@@ -349,6 +359,7 @@ void handleConfig()
 	webpage.add_P(_PAGE_CONFIG_SYSNAME, pair, 1);
 	webpage.add_P(_PAGE_CONFIG_SENSOR1NAME, pair, 3);
 	webpage.add_P(_PAGE_CONFIG_SENSOR2NAME, pair, 4);
+	webpage.add_P(_PAGE_CONFIG_OFFSETS, pair_Offset, 2);
 	
 
 	switch (sensorCnt)
@@ -404,6 +415,21 @@ void redirectBack()
 	server.send ( 302, "text/plain", "");
 }
 
+//reads an offset correction from the request, returns the current value if the input is missing or invalid
+float getOffsetArg(const char* name, float currentValue)
+{
+	String input = server.arg(name);
+	input.trim();
+	input.replace(",", "."); //accept decimal comma
+
+	char* end;
+	float value = strtod(input.c_str(), &end);
+	if (end == input.c_str() || *end != 0 || !(value >= -MAX_OFFSET && value <= MAX_OFFSET))
+		return currentValue;
+
+	return value;
+}
+
 void getConfig()
 {
 	String systemNameString = server.arg("systemName");
@@ -425,6 +451,16 @@ void getConfig()
 		MeasValues_Index = 0;
 		toggleSensors = buffer;
 	}
+
+	//offset correction
+	float oldOffset = toggleSensors ? offsetValue2 : offsetValue1;
+	offsetValue1 = getOffsetArg("offsetValue1", offsetValue1);
+	offsetValue2 = getOffsetArg("offsetValue2", offsetValue2);
+
+	//apply the change to the stored values too, otherwise the mean values would mix both corrections
+	float offsetChange = (toggleSensors ? offsetValue2 : offsetValue1) - oldOffset;
+	for (int i = 0; i < MEMORY_DEPTH; i++)
+		MeasValues[i] += offsetChange;
 
 	//sensorCnt
 	String sensorCntString = server.arg("sensorCnt");
@@ -675,6 +711,14 @@ void setup()
 				JsonVariant jsonPrimaryColor = json["primaryColor"];
 				if (!jsonPrimaryColor.isNull())
 					strcpy(primaryColor, json["primaryColor"]);
+
+				JsonVariant jsonOffsetValue1 = json["offsetValue1"];
+				if (!jsonOffsetValue1.isNull())
+					offsetValue1 = jsonOffsetValue1.as<float>();
+
+				JsonVariant jsonOffsetValue2 = json["offsetValue2"];
+				if (!jsonOffsetValue2.isNull())
+					offsetValue2 = jsonOffsetValue2.as<float>();
 
 				JsonVariant jsonNtpServer = json["ntpServer"];
 				if (!jsonNtpServer.isNull())
