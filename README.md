@@ -17,7 +17,7 @@ Very basic IoT thermometer with REST API and Web-UI. Implemented according to th
 ### New in v2.3.07-b
 * Automatic reconnect if the WiFi connection is lost, restart after 10 minutes without success
 * The setup WiFi `Temp2IoT` closes after 3 minutes without access, then the device restarts and tries to connect again
-* Scheduled restart every 7 days (`SCHEDULED_RESTART_DAYS` in `Temp2IoT.ino`, `0` = disabled)
+* Optional scheduled restart, disabled by default (`SCHEDULED_RESTART_DAYS` in `Temp2IoT.ino`)
 * WiFi power saving is disabled for better reachability
 * Fixed: buffer overflow at temperatures of -10 °C and below
 

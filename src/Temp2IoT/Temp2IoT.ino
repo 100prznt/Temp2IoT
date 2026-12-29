@@ -83,7 +83,7 @@
 #define PORTAL_TIMEOUT_S 180                        //config portal is closed after this time without any access
 #define WIFI_RECONNECT_INTERVAL_MS (60UL * 1000)    //WiFi lost: force a new connection attempt in this interval
 #define WIFI_RESTART_TIMEOUT_MS (10UL * 60 * 1000)  //WiFi lost: restart the ESP after this time
-#define SCHEDULED_RESTART_DAYS 7                    //regular restart (max. 49 days), 0 = disabled
+#define SCHEDULED_RESTART_DAYS 0                    //regular restart (max. 49 days), 0 = disabled
                                                     //NOTE: every restart clears the ring buffer (mean-1, mean-24)
 
 
