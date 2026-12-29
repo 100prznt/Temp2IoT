@@ -74,7 +74,7 @@
 #include "favicon.h"
 
 
-#define VERSION "2.3.08-b"
+#define VERSION "2.3.09-b"
 #define USE_SERIAL Serial
 #define ONE_WIRE_BUS D3
 
@@ -342,7 +342,7 @@ void handleConfig()
 	pair[4].setPair("%NTPSERVER%", ntpServer);
 
 	webpage.add_P(_PAGE_HEAD, pair_Style, 1);
-	webpage.add_P(_PAGE_START), pair, 2;
+	webpage.add_P(_PAGE_START, pair, 2);
 
 	webpage.add_P(_PAGE_ACTIONS);
 

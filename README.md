@@ -9,6 +9,10 @@ Very basic IoT thermometer with REST API and Web-UI. Implemented according to th
 * REST API for integration with master systems (e.g. ioBroker)
 * Configuration also via a web UI
 
+### New in v2.3.09-b
+* Fixed: with swapped sensors, the web UI showed the values under the wrong names after the first refresh
+* Fixed: the setup page shows the firmware version again
+
 ### New in v2.3.08-b
 * Shows `NaN` instead of `999.90` if a sensor cannot be read, invalid values are no longer included in the mean values
 * A failed reading is repeated up to two times, sensors which were not found at startup are detected automatically
